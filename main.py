@@ -1,10 +1,10 @@
 # main.py
-from fastapi import FastAPI, Depends, Request, Form, HTTPException
+from fastapi import FastAPI, Depends, Request, Form, HTTPException, UploadFile, File
 from db import getDB
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-
+from datetime import datetime
 # 加入 Session 中介軟體
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -171,11 +171,31 @@ async def addPost(
     title: str=Form(...),
     content: str=Form(...),
     expectedquotation: str=Form(...),
+    expirydate: str=Form(...),
     conn=Depends(getDB)
 ):
     status = "open"
     client = request.session.get("user")
-    await posts.addPost(conn, title, content, expectedquotation, status, client)
+
+    # 將 "2025-12-02T15:47" 轉換成 "2025年12月02日下午3時47分"
+    if expirydate:
+        # 解析日期時間字串
+        dt = datetime.fromisoformat(expirydate)
+
+        # 判斷上午/下午
+        if dt.hour < 12:
+            period = "上午"
+            display_hour = dt.hour if dt.hour != 0 else 12
+        else:
+            period = "下午"
+            display_hour = dt.hour - 12 if dt.hour != 12 else 12
+
+        # 格式化為中文格式
+        expirydate_formatted = f"{dt.year}年{dt.month:02d}月{dt.day:02d}日{period}{display_hour}時{dt.minute:02d}分"   
+    else:
+        expirydate_formatted = ""
+
+    await posts.addPost(conn, title, content, expectedquotation, status, client, expirydate_formatted, expirydate)
     return RedirectResponse(url="/homepage", status_code=302)
 
 @app.get("/homepage")
@@ -194,14 +214,56 @@ async def acceptprop(request: Request, conn=Depends(getDB)):
 
 @app.post("/submitProposal/{id}")
 async def submitprop(
-    request:Request, 
-    id: int, 
-    quote: int = Form(...),  
-    message: str = Form(...),  # 由於沒有 Form(...) 標記，FastAPI 預設會從 URL 的 query string 中尋找這些參數，而不是從表單數據中。
+    request:Request,
+    id: int,
+    quote: int = Form(...),
+    message: str = Form(...),
+    proposalplan: UploadFile = File(...),
+    conn =Depends(getDB)  
+):
+    proposer = request.session.get("user")
+
+    # 上傳檔案到 uploads 資料夾
+    if proposalplan and proposalplan.filename:
+        # 讀取檔案內容
+        contents = await proposalplan.read()
+
+        # 儲存檔案到 www/uploads/
+        filename = proposalplan.filename
+        file_path = f"www/uploads/{filename}N{str(id)}P{proposer}"
+        with open(file_path, "wb") as f:
+            f.write(contents)
+
+    # 提交提案資料（傳遞檔名字串）
+    await posts.submitProposal(conn, id, proposer, quote, message, filename)
+
+    return RedirectResponse(url=f"/postDetail/{id}", status_code=302)
+
+@app.post("/submitfile/{id}")
+async def submitprop(
+    request:Request,
+    id: int,
+    quote: int = Form(...),
+    message: str = Form(...),
+    proposalplan: UploadFile = File(...),
     conn =Depends(getDB)
 ):
     proposer = request.session.get("user")
-    await posts.submitProposal(conn, id, proposer, quote, message)
+
+    # 上傳檔案到 uploads 資料夾
+    if proposalplan and proposalplan.filename:
+        # 讀取檔案內容
+        contents = await proposalplan.read()
+
+        # 儲存檔案到 www/uploads/
+        filename = proposalplan.filename
+        file_path = f"www/uploads/{filename}N{str(id)}P{proposer}"
+        with open(file_path, "wb") as f:
+            f.write(contents)
+
+    # 提交提案資料（傳遞檔名字串）
+    await posts.submitProposal(conn, id, proposer, quote, message, filename)
+
     return RedirectResponse(url=f"/postDetail/{id}", status_code=302)
 
 @app.get("/acceptSubmission/{id}")

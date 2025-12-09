@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script type="text/javascript" src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <title>新增工作委託</title>
     <style>
         body {
@@ -32,6 +33,8 @@
             font-weight: bold;
         }
         input[type="text"],
+
+        input[type="datetime-local"],
         textarea {
             width: 100%;
             padding: 10px;
@@ -76,30 +79,63 @@
     </style>
 </head>
 <body>
-    <a href="/homepage" class="back-link">← 返回列表</a>
-    
-    <div class="container">
-        <h2>新增工作委託</h2>
-        <form method="POST" action="/addPost">
-            <div class="form-group">
-                <label for="title">名稱：*</label>
-                <input type="text" id="title" name="title" required placeholder="例如：網站開發專案">
-            </div>
-            
-            <div class="form-group">
-                <label for="content">內容概述：*</label>
-                <textarea id="content" name="content" required placeholder="詳細描述您的需求..."></textarea>
-                <div class="hint">請詳細描述工作內容、需求、期望等</div>
-            </div>
-            
-            <div class="form-group">
-                <label for="expectedquotation">預期報價：</label>
-                <input type="text" id="expectedquotation" name="expectedquotation" placeholder="例如：NT$ 50,000">
-                <div class="hint">選填，可以留空讓接案人報價</div>
-            </div>
-            
-            <input type="submit" value="發布委託">
-        </form>
+    <div id="app">
+        <a href="/homepage" class="back-link">← 返回列表</a>
+
+        <div class="container">
+            <h2>新增工作委託</h2>
+            <form method="POST" action="/addPost">
+                <div class="form-group">
+                    <label for="title">名稱：*</label>
+                    <input type="text" id="title" name="title" required placeholder="例如：網站開發專案">
+                </div>
+
+                <div class="form-group">
+                    <label for="expirydate">選擇專案截止時間:</label>
+                    <input type="datetime-local" id="expirydate" name="expirydate" :min="minDateTime" required>
+                    <div class="hint">截止時間必須在當前時間之後</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="content">內容概述：*</label>
+                    <textarea id="content" name="content" required placeholder="詳細描述您的需求..."></textarea>
+                    <div class="hint">請詳細描述工作內容、需求、期望等</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="expectedquotation">預期報價：</label>
+                    <input type="text" id="expectedquotation" name="expectedquotation" placeholder="例如：NT$ 50,000">
+                    <div class="hint">選填，可以留空讓接案人報價</div>
+                </div>
+
+                <input type="submit" value="發布委託">
+            </form>
+        </div>
     </div>
+
+    <script type="text/javascript">
+    const { createApp, ref, onMounted } = Vue;
+
+    createApp({
+        setup() {
+            // 取得當前日期時間，格式化為 datetime-local 需要的格式
+            const minDateTime = ref('');
+
+            onMounted(() => {
+                const now = new Date();
+                // 轉換為 YYYY-MM-DDThh:mm 格式
+                const year = now.getFullYear();
+                const month = String(now.getMonth() + 1).padStart(2, '0');
+                const day = String(now.getDate()).padStart(2, '0');
+                const hours = String(now.getHours()).padStart(2, '0');
+                const minutes = String(now.getMinutes()).padStart(2, '0');
+
+                minDateTime.value = `${year}-${month}-${day}T${hours}:${minutes}`;
+            });
+
+            return { minDateTime };
+        }
+    }).mount('#app');
+    </script>
 </body>
 </html>

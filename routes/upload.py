@@ -1,6 +1,6 @@
 #處理檔案上傳的範例範例，將route定義放在目錄下的個別檔案中
 #To handle file upload, pip install python-multipart first
-from fastapi import APIRouter,File, UploadFile, Form,Depends
+from fastapi import APIRouter,File, UploadFile, Form,Depends, HTTPException
 from fastapi.responses import HTMLResponse,RedirectResponse
 
 import os
@@ -14,12 +14,12 @@ router = APIRouter()
 #簡易版，直接讀檔存檔
 @router.post("/upload")
 async def upload_file(
-	uploadedFile: UploadFile = File(...), 
+	uploadedFile: UploadFile = File(...),
 	msg:str=Form(...),
 	conn=Depends(getDB) ):
-	
+
 	contents = await uploadedFile.read()
-	
+
 	#危險!!! 若要使用原檔名，應該先檢查檔名是否安全
 	#參考下面的safeFilename()
 	with open(f"www/uploads/{uploadedFile.filename}", "wb") as f:

@@ -1,13 +1,28 @@
 from psycopg_pool import AsyncConnectionPool #使用connection pool
-
+from datetime import datetime as datetime_dt
+import datetime
 
 async def getList(conn):
 	async with conn.cursor() as cur:
+		# 先取得所有專案
 		sql="select * from posts order by id desc;"
 		await cur.execute(sql)
 		rows = await cur.fetchall()
+		for row in rows:
+			sql="select * from proposals where id = %s;"
+			await cur.execute(sql,(row["id"],))
+			rows_proposals = await cur.fetchall()
+			datetime_object = datetime_dt.strptime(row["expirydate"], '%Y-%m-%dT%H:%M')
+			if row["status"] == "open" and datetime_object < datetime_dt.now() and rows_proposals == []:
+				sql = "UPDATE posts SET status = %s WHERE id = %s"
+				await cur.execute(sql,('outdated', row["id"],))
+			elif row["status"] == "open" and datetime_object < datetime_dt.now() and rows_proposals != []:
+				sql = "UPDATE posts SET status = %s WHERE id = %s"
+				await cur.execute(sql,('expired', row["id"],))
+			else:
+				pass
 		return rows
-
+	
 async def getPostFromID(conn, id):
 	async with conn.cursor() as cur:
 		sql="select * from posts where id = %s;"
@@ -47,10 +62,10 @@ async def acceptProposal(conn, id, proposer, quote, status):
 		await cur.execute(sql,(status, proposer, quote, id,))
 		return True
 
-async def addPost(conn, title, content, expectedquotation, status, client):
+async def addPost(conn, title, content, expectedquotation, status, client, expirydate_formatted, expirydate):
 	async with conn.cursor() as cur:
-		sql = "insert into posts (title, content, expectedquotation, status, client) values (%s,%s,%s,%s,%s);"
-		await cur.execute(sql,(title,content,expectedquotation,status,client))
+		sql = "insert into posts (title, content, expectedquotation, status, client, expirydate_formatted, expirydate) values (%s,%s,%s,%s,%s,%s,%s);"
+		await cur.execute(sql,(title,content,expectedquotation,status,client,expirydate_formatted, expirydate))
 		return True
 
 async def setUploadFile(conn, id, filename, status):
@@ -72,10 +87,10 @@ async def getUsers(conn, account):
 		row = await cur.fetchone()
 		return row
 	
-async def submitProposal(conn, id, proposer, quote, message):
+async def submitProposal(conn, id, proposer, quote, message, proposalplan):
 	async with conn.cursor() as cur:
-		sql = "insert into proposals (id, proposer, quote, message) values (%s,%s,%s,%s)"
-		await cur.execute(sql,(id,proposer,quote,message,))
+		sql = "insert into proposals (id, proposer, quote, message, proposalplan) values (%s,%s,%s,%s,%s)"
+		await cur.execute(sql,(id,proposer,quote,message,proposalplan))
 		return True
 	
 async def acceptSubmission(conn, id, status):
@@ -94,7 +109,7 @@ async def getHistoryProjects(conn, username, role):
 	async with conn.cursor() as cur:
 		if role == 'client':
 			# 委託人查看自己發布的已完成專案
-			sql = "SELECT * FROM posts WHERE client = %s AND status = 'completed' ORDER BY id DESC;"
+			sql = "SELECT * FROM posts WHERE client = %s AND status = 'completed' OR status = 'outdated' ORDER BY id DESC;"
 			await cur.execute(sql, (username,))
 		else:
 			# 接案人查看自己接案的已完成專案

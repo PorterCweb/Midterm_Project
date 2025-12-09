@@ -52,7 +52,9 @@
         .status-submitted { background-color: #FF9800; color: white; }
         .status-completed { background-color: #9E9E9E; color: white; }
         .status-rejected { background-color: #f44336; color: white; }
-        
+        .status-expired { background-color: #757575; color: white; }
+        .status-outdated { background-color: #9E9E9E; color: white; }
+
         .section-title {
             font-size: 20px;
             font-weight: bold;
@@ -157,10 +159,12 @@
             <span class="info-label">狀態：</span>
             <span class="status-badge status-{{ postdetail.status }}">
                 {% if postdetail.status == 'open' %}徵求中
-                {% elif postdetail.status == 'assigned' %}已指派     
+                {% elif postdetail.status == 'assigned' %}已指派
                 {% elif postdetail.status == 'submitted' %}已提交
                 {% elif postdetail.status == 'completed' %}已完成
                 {% elif postdetail.status == 'rejected' %}已退件
+                {% elif postdetail.status == 'outdated' %}已過期
+                {% elif postdetail.status == 'expired' %}已截止
                 {% endif %}
             </span>
         </div>
@@ -191,7 +195,14 @@
             <span class="info-value">{{ postdetail.finalquotation }}</span>
         </div>
         {% endif %}
-        
+
+        {% if postdetail.expirydate_formatted %}
+        <div class="info-row">
+            <span class="info-label">截止日期：</span>
+            <span class="info-value">{{ postdetail.expirydate_formatted }}</span>
+        </div>
+        {% endif %}
+
         <div class="section-title">內容概述</div>
         <div class="info-row">
             {{ postdetail.content }}
@@ -207,7 +218,7 @@
         <!-- 委託人功能 -->
         {% if user.role == 'client' and postdetail.client == user.username %}
             <!-- 顯示提案列表 -->
-            {% if postdetail.status == 'open' %}
+            {% if postdetail.status == 'open' or postdetail.status == 'expired' %}
             <div class="section-title">承包意願提案</div>
             <ul class="proposals-list">
                 {% for proposal in proposals %}
@@ -263,7 +274,7 @@
         {% if user and user.role == 'contractor' %}
             
             <!-- 如果專案開放中，檢查是否已報價 -->
-            {% if postdetail.status == 'open' %}
+            {% if postdetail.status == 'open' or 'expired' %}
                 {% set ns = namespace(has_proposed=false) %}
                 {% for proposal in proposals %}
                     {% if proposal.id == postdetail.id and proposal.proposer == user.username %}

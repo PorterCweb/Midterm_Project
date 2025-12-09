@@ -193,6 +193,7 @@
                                 {% elif postList.status == 'submitted' %}已提交
                                 {% elif postList.status == 'completed' %}已完成
                                 {% elif postList.status == 'rejected' %}已退件
+                                {% elif postList.status == 'expired' %}已截止
                                 {% endif %}
                             </span>
                             {% endif %}
@@ -207,6 +208,9 @@
                             {% endif %}
                             {% if postList.finalquotation %}
                             | 最終報價：{{ postList.finalquotation }}
+                            {% endif %}
+                            {% if postList.expirydate %}
+                            | 提案截止日期：{{ postList.expirydate_formatted }}
                             {% endif %}
                         </div>
                     </div>

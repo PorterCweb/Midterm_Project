@@ -143,27 +143,35 @@
             <div class="stats-label">已完成的專案總數</div>
         </div>
 
-        <h2>已完成專案列表</h2>
+        <h2>專案列表</h2>
         <ul class="project-list">
             {% for project in historyProjects %}
-            <li class="project-item">
-                <div class="project-info">
-                    <a href="/postDetail/{{ project.id }}" class="project-title">{{ project.title }}</a>
-                    <div class="project-meta">
-                        <span class="status-badge">已完成</span>
-                        {% if user.role == 'client' %}
-                        | 接案人：{{ project.contractor }}
-                        {% else %}
-                        | 委託人：{{ project.client }}
-                        {% endif %}
-                        {% if project.finalquotation %}
-                        | 最終報價：{{ project.finalquotation }}
-                        {% endif %}
+                <li class="project-item">
+                    <div class="project-info">
+                        <a href="/postDetail/{{ project.id }}" class="project-title">{{ project.title }}</a>
+                        <div class="project-meta">
+                            {% if project.status == 'completed' %}
+                            <span class="status-badge">已完成</span>
+                            {% else %}
+                            <span class="status-badge">已過期</span>
+                            {% endif %}
+                            {% if user.role == 'client' %}
+                            | 接案人：{{ project.contractor }}
+                            {% else %}
+                            | 委託人：{{ project.client }}
+                            {% endif %}
+                            {% if project.finalquotation %}
+                            | 最終報價：{{ project.finalquotation }}
+                            {% endif %}
+                            {% if project.expirydate %}
+                            | 提案截止日期：{{ project.expirydate_formatted }}
+                            {% endif %}
+                        </div>
                     </div>
-                </div>
-            </li>
+                </li>
             {% endfor %}
         </ul>
+        
         {% else %}
         <div class="empty-message">
             目前還沒有已完成的專案

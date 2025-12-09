@@ -123,6 +123,10 @@
             background-color: #f44336;
             color: white;
         }
+        .status-expired {
+            background-color: #757575;
+            color: white;
+        }
         .post-actions {
             white-space: nowrap;
         }
@@ -179,7 +183,7 @@
         <ul class="post-list">
             <h2>專案</h2>
             {% for postList in postLists %}
-                {% if postList.client == user.username and postList.status != 'completed' %}
+                {% if postList.client == user.username and postList.status != 'completed' and postList.status != 'outdated' %}
                     <li class="post-postList">
                         <div class="post-info">
                             <a href="/postDetail/{{ postList.id }}" class="post-title">{{ postList.title }}</a>
@@ -191,6 +195,7 @@
                                     {% elif postList.status == 'submitted' %}已提交
                                     {% elif postList.status == 'completed' %}已完成
                                     {% elif postList.status == 'rejected' %}已退件
+                                    {% elif postList.status == 'expired' %}已截止
                                     {% endif %}
                                 </span>
                                 {% endif %}
@@ -205,6 +210,9 @@
                                 {% endif %}
                                 {% if postList.finalquotation %}
                                 | 最終報價：{{ postList.finalquotation }}
+                                {% endif %}
+                                {% if postList.expirydate %}
+                                | 提案截止日期：{{ postList.expirydate_formatted }}
                                 {% endif %}
                             </div>
                         </div>
