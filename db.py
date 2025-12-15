@@ -1,10 +1,10 @@
 from psycopg_pool import AsyncConnectionPool #使用connection pool
 from psycopg.rows import dict_row
 # db.py
-defaultDB="1141se"
-dbUser="postgres"
-dbPassword="Poter930203"
-dbHost="localhost"
+defaultDB="db_114se_finalproject"
+dbUser="db_114se_finalproject_user"
+dbPassword="RYjVmywK1MJnPoijYxkVVUdbyP5E9TMA"
+dbHost="dpg-d4s2vdv5r7bs73f5ma10-a.singapore-postgres.render.com"
 dbPort=5432
 
 #DATABASE_URL = f"dbname={defaultDB} user={dbUser} password={dbPassword} host={dbHost} port={dbPort}"
