@@ -70,8 +70,19 @@ async def addPost(conn, title, content, expectedquotation, status, client, expir
 
 async def setUploadFile(conn, id, filename, status):
 	async with conn.cursor() as cur:
-		sql="update posts set filename=%s, status=%s where id=%s;"
-		await cur.execute(sql,(filename, status, id,))
+		sql1="update posts set filename=%s, status=%s where id=%s;"
+		sql2 = """
+			WITH A AS (
+				SELECT COALESCE(COUNT(*), 0)+1 AS number 
+				FROM proposalfiles 
+				WHERE id = %s
+			)
+			INSERT INTO proposalfiles (id, filename, number) 
+			SELECT %s, %s, number 
+			FROM A
+		"""
+		await cur.execute(sql1,(filename, status, id,))
+		await cur.execute(sql2,(id, id, filename,))
 		return True
 	
 async def register(conn, username, account, password, role):
@@ -117,3 +128,11 @@ async def getHistoryProjects(conn, username, role):
 			await cur.execute(sql, (username,))
 		rows = await cur.fetchall()
 		return rows
+	
+async def getproposalfiles(conn, id):
+	async with conn.cursor() as cur:
+		sql = "SELECT * FROM proposalfiles WHERE id = %s"
+		await cur.execute(sql, (id,))
+		rows = await cur.fetchall()
+		return rows
+

@@ -15,7 +15,7 @@ router = APIRouter()
 @router.post("/upload")
 async def upload_file(
 	uploadedFile: UploadFile = File(...),
-	msg:str=Form(...),
+	id:str=Form(...),
 	conn=Depends(getDB) ):
 
 	contents = await uploadedFile.read()
@@ -25,8 +25,8 @@ async def upload_file(
 	with open(f"www/uploads/{uploadedFile.filename}", "wb") as f:
 		f.write(contents)
 	status = 'submitted'
-	await posts.setUploadFile(conn, msg, uploadedFile.filename, status)
-	return RedirectResponse(url=f"/postDetail/{msg}", status_code=302)
+	await posts.setUploadFile(conn, id, uploadedFile.filename, status)
+	return RedirectResponse(url=f"/postDetail/{id}", status_code=302)
 
 
 def safeFilename(filename:str):

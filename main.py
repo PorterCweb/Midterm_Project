@@ -65,6 +65,23 @@ async def login(
 			status_code=401
 		)
 
+#簡易版，直接讀檔存檔
+@app.post("/upload_file")
+async def upload_file(
+	uploadedFile: UploadFile = File(...),
+	id:str=Form(...),
+	conn=Depends(getDB) ):
+
+	contents = await uploadedFile.read()
+
+	#危險!!! 若要使用原檔名，應該先檢查檔名是否安全
+	#參考下面的safeFilename()
+	with open(f"www/uploads/{uploadedFile.filename}", "wb") as f:
+		f.write(contents)
+	status = 'submitted'
+	await posts.setUploadFile(conn, id, uploadedFile.filename, status)
+	return RedirectResponse(url=f"/postDetail/{id}", status_code=302)
+
 # ===== 註冊路由 =====
 @app.post("/register")
 async def register(
@@ -105,12 +122,13 @@ def redirect():
 async def readPost(request: Request, id: int, conn=Depends(getDB)):
     postDetail = await posts.getPostFromID(conn, id)
     proposals = await posts.getProposals(conn)
+    proposalfiles = await posts.getproposalfiles(conn, id)
     user = {
         "username": request.session.get("user"),
         "account": request.session.get("account"),
         "role": request.session.get("role")
     }
-    return templates.TemplateResponse("postDetail.html", {"request": request, "user": user, "postdetail": postDetail, "proposals": proposals})
+    return templates.TemplateResponse("postDetail.html", {"request": request, "user": user, "postdetail": postDetail, "proposals": proposals, "proposalfiles": proposalfiles})
 
 @app.get("/delete/{id}")
 async def delPost(request: Request, id: int, conn=Depends(getDB)):

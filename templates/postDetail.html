@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script type="text/javascript" src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <title>專案詳情</title>
     <style>
         body {
@@ -210,9 +211,11 @@
         
         {% if postdetail.filename %}
         <div class="section-title">提交的檔案</div>
+        {% for proposalfile in proposalfiles %}
         <div class="info-row">
-            <a href="/uploads/{{ postdetail.filename }}" class="btn btn-primary">下載檔案：{{ postdetail.filename }}</a>
+            <a href="/uploads/{{ proposalfile.filename }}" class="btn btn-primary">第{{ proposalfile.number }}次繳交檔案：{{ proposalfile.filename }}</a>
         </div>
+        {% endfor %}
         {% endif %}
         
         <!-- 委託人功能 -->
@@ -303,9 +306,9 @@
             {% if postdetail.contractor == user.username and postdetail.status in ['assigned', 'rejected'] %}
             <div class="upload-section">
                 <h3>上傳結案檔案</h3>
-                <form action="/api/upload" method="post" enctype="multipart/form-data">
+                <form action="/upload_file" method="post" enctype="multipart/form-data">
                     <input type="file" name="uploadedFile" required>
-                    <input type="hidden" name="msg" value="{{ postdetail.id }}">
+                    <input type="hidden" name="id" value="{{ postdetail.id }}">
                     <input type="submit" value="上傳檔案" class="btn btn-success">
                 </form>
             </div>

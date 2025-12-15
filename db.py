@@ -1,15 +1,16 @@
 from psycopg_pool import AsyncConnectionPool #使用connection pool
 from psycopg.rows import dict_row
+import os 
+from dotenv import(
+    load_dotenv,
+    find_dotenv
+)
+load_dotenv(dotenv_path=find_dotenv())
 # db.py
-defaultDB="db_114se_finalproject"
-dbUser="db_114se_finalproject_user"
-dbPassword="RYjVmywK1MJnPoijYxkVVUdbyP5E9TMA"
-dbHost="dpg-d4s2vdv5r7bs73f5ma10-a.singapore-postgres.render.com"
-dbPort=5432
 
 #DATABASE_URL = f"dbname={defaultDB} user={dbUser} password={dbPassword} host={dbHost} port={dbPort}"
 #網址若有特殊符號要注意
-DATABASE_URL = f"postgresql://{dbUser}:{dbPassword}@{dbHost}:{dbPort}/{defaultDB}"
+DATABASE_URL = os.getenv('DATABASE_URL')
 
 #宣告變數，預設為None
 _pool: AsyncConnectionPool | None = None
