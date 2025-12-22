@@ -10,7 +10,7 @@ load_dotenv(dotenv_path=find_dotenv())
 
 #DATABASE_URL = f"dbname={defaultDB} user={dbUser} password={dbPassword} host={dbHost} port={dbPort}"
 #網址若有特殊符號要注意
-DATABASE_URL = os.getenv('DATABASE_URL')
+DATABASE_URL = "postgresql://db_mate1:BEuiSHcULMKXIrnTl47JutmSW0u4mFiK@dpg-d4s2vdv5r7bs73f5ma10-a.singapore-postgres.render.com/db_114se_finalproject"
 
 #宣告變數，預設為None
 _pool: AsyncConnectionPool | None = None

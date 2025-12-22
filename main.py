@@ -5,6 +5,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from datetime import datetime
+from pydantic import BaseModel
+from typing import Optional, List
+
 # 加入 Session 中介軟體
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -29,6 +32,19 @@ app.add_middleware(
 # prefix will be prepended before the route
 app.include_router(upload_router, prefix="/api") 
 app.include_router(db_router, prefix="/api")
+
+# ===== Pydantic Models (新增：用於評價系統) =====
+class FreelancerRatingCreate(BaseModel):
+    quality_rating: int
+    efficiency_rating: int
+    attitude_rating: int
+    comment: Optional[str] = None
+
+class ClientRatingCreate(BaseModel):
+    requirement_clarity_rating: int
+    acceptance_difficulty_rating: int
+    attitude_rating: int
+    comment: Optional[str] = None
 
 # ===== 登入路由 =====
 @app.post("/login")
@@ -311,5 +327,120 @@ async def myProposals(request: Request, conn=Depends(getDB)):
         "historyProjects": historyProjects
     })
 
+# --- 評價系統 (Rating System) 整合版 ---
+# 註：所有具體的資料庫操作邏輯 (檢查權限、檢查狀態、寫入評價) 都已改為呼叫 posts 模組。
+# 您需要在 posts.py 中實作對應的 async function。
+
+# [評價]委託人評價接案人
+@app.post("/projects/{project_id}/rate-freelancer", tags=["Rating"])
+async def rate_freelancer(
+    request: Request,
+    project_id: int,
+    rating: FreelancerRatingCreate,
+    conn = Depends(getDB)
+):
+    """委託人(甲方) 對接案人(乙方)評價"""
+    user_account = request.session.get("account")
+    user_role = request.session.get("role")
+
+    if not user_account:
+        raise HTTPException(status_code=401, detail="Please login first")
+    
+    # 呼叫 posts.py 中的邏輯進行處理
+    # 預期 posts.rate_freelancer 會處理：檢查專案是否存在、是否為擁有者、專案是否完成、是否重複評價、寫入資料
+    try:
+        result = await posts.rate_freelancer(conn, project_id, user_account, rating.dict())
+        if result.get("status") == "error":
+             raise HTTPException(status_code=400, detail=result.get("message"))
+        return {"message": "Rating submitted successfully"}
+    except Exception as e:
+        import traceback
+        traceback.print_exc()  # 這會讓錯誤詳細印在終端機
+        print(f"Error in rate_freelancer: {e}")
+        # 直接回傳錯誤訊息給前端
+        raise HTTPException(status_code=500, detail=f"DEBUG ERROR: {str(e)}")
+
+# [評價]接案人評價委託人
+@app.post("/projects/{project_id}/rate-client", tags=["Rating"])
+async def rate_client(
+    request: Request,
+    project_id: int,
+    rating: ClientRatingCreate,
+    conn = Depends(getDB)
+):
+    """接案人(乙方) 對委託人(甲方)評價"""
+    user_account = request.session.get("account")
+    
+    if not user_account:
+        raise HTTPException(status_code=401, detail="Please login first")
+
+    try:
+        # 呼叫 posts.py 中的邏輯
+        result = await posts.rate_client(conn, project_id, user_account, rating.dict())
+        if result.get("status") == "error":
+             raise HTTPException(status_code=400, detail=result.get("message"))
+        return {"message": "Rating submitted successfully"}
+    except Exception as e:
+        print(f"Error in rate_client: {e}")
+        raise HTTPException(status_code=500, detail="Internal Server Error or Logic not implemented in posts.py")
+
+# [查詢]查看接案人的平均評價
+@app.get("/freelancers/{freelancer_username}/rating", tags=["Rating"])
+async def get_freelancer_rating(
+    freelancer_username: str,
+    conn = Depends(getDB)
+):
+    """查詢接案人的平均評分與評論"""
+    # 這裡將原本的 ID 改為 username 以符合您系統的設計
+    rating_data = await posts.get_freelancer_rating(conn, freelancer_username)
+    
+    if not rating_data:
+        raise HTTPException(status_code=404, detail="Freelancer not found or no ratings")
+        
+    return rating_data
+
+# [查詢]查看委託人的平均評價
+@app.get("/clients/{client_username}/rating", tags=["Rating"])
+async def get_client_rating(
+    client_username: str,
+    conn = Depends(getDB)
+):
+    """查詢委託人的平均評分與評論"""
+    rating_data = await posts.get_client_rating(conn, client_username)
+    
+    if not rating_data:
+        raise HTTPException(status_code=404, detail="Client not found or no ratings")
+        
+    return rating_data
+
+# [檢查]檢查當前用戶是否已評價特定接案人
+@app.get("/projects/{project_id}/check-freelancer-rating", tags=["Rating"])
+async def check_freelancer_rating(
+    request: Request,
+    project_id: int,
+    conn = Depends(getDB)
+):
+    """檢查當前用戶(委託人)是否已評價該專案的接案人"""
+    user_account = request.session.get("account")
+    if not user_account:
+        return {"has_rated": False}
+        
+    has_rated = await posts.check_freelancer_rated(conn, project_id, user_account)
+    return {"has_rated": has_rated}
+
+# [檢查]檢查當前用戶是否已評價特定委託人
+@app.get("/projects/{project_id}/check-client-rating", tags=["Rating"])
+async def check_client_rating(
+    request: Request,
+    project_id: int,
+    conn = Depends(getDB)
+):
+    """檢查當前用戶(接案人)是否已評價該專案的委託人"""
+    user_account = request.session.get("account")
+    if not user_account:
+        return {"has_rated": False}
+        
+    has_rated = await posts.check_client_rated(conn, project_id, user_account)
+    return {"has_rated": has_rated}
 
 app.mount("/", StaticFiles(directory="www"))

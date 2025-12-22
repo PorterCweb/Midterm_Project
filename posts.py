@@ -12,15 +12,21 @@ async def getList(conn):
 			sql="select * from proposals where id = %s;"
 			await cur.execute(sql,(row["id"],))
 			rows_proposals = await cur.fetchall()
-			datetime_object = datetime_dt.strptime(row["expirydate"], '%Y-%m-%dT%H:%M')
-			if row["status"] == "open" and datetime_object < datetime_dt.now() and rows_proposals == []:
-				sql = "UPDATE posts SET status = %s WHERE id = %s"
-				await cur.execute(sql,('outdated', row["id"],))
-			elif row["status"] == "open" and datetime_object < datetime_dt.now() and rows_proposals != []:
-				sql = "UPDATE posts SET status = %s WHERE id = %s"
-				await cur.execute(sql,('expired', row["id"],))
-			else:
-				pass
+			
+			# 確保 expirydate 存在且格式正確
+			if row["expirydate"]:
+				try:
+					datetime_object = datetime_dt.strptime(row["expirydate"], '%Y-%m-%dT%H:%M')
+					if row["status"] == "open" and datetime_object < datetime_dt.now() and rows_proposals == []:
+						sql = "UPDATE posts SET status = %s WHERE id = %s"
+						await cur.execute(sql,('outdated', row["id"],))
+					elif row["status"] == "open" and datetime_object < datetime_dt.now() and rows_proposals != []:
+						sql = "UPDATE posts SET status = %s WHERE id = %s"
+						await cur.execute(sql,('expired', row["id"],))
+					else:
+						pass
+				except ValueError:
+					pass # 日期格式錯誤則忽略
 		return rows
 	
 async def getPostFromID(conn, id):
@@ -120,7 +126,7 @@ async def getHistoryProjects(conn, username, role):
 	async with conn.cursor() as cur:
 		if role == 'client':
 			# 委託人查看自己發布的已完成專案
-			sql = "SELECT * FROM posts WHERE client = %s AND status = 'completed' OR status = 'outdated' ORDER BY id DESC;"
+			sql = "SELECT * FROM posts WHERE client = %s AND (status = 'completed' OR status = 'outdated') ORDER BY id DESC;"
 			await cur.execute(sql, (username,))
 		else:
 			# 接案人查看自己接案的已完成專案
@@ -136,3 +142,241 @@ async def getproposalfiles(conn, id):
 		rows = await cur.fetchall()
 		return rows
 
+# ==========================================
+# ===== 以下為新增的評價系統 (Rating System) 邏輯 =====
+# ==========================================
+
+async def rate_freelancer(conn, project_id, rater_account, rating_data):
+    """
+    處理委託人評價接案人
+    """
+    async with conn.cursor() as cur:
+        # 1. 取得評分者(委託人)資訊
+        await cur.execute("SELECT id, username FROM users WHERE account = %s", (rater_account,))
+        rater = await cur.fetchone()
+        if not rater:
+            return {"status": "error", "message": "User not found"}
+
+        # 2. 取得專案資訊
+        await cur.execute("SELECT * FROM posts WHERE id = %s", (project_id,))
+        post = await cur.fetchone()
+        if not post:
+            return {"status": "error", "message": "Project not found"}
+
+        # 3. 驗證權限與狀態
+        # 注意：posts table 儲存的是 username (client)
+        if post['client'] != rater['username']:
+            return {"status": "error", "message": "Only project owner can rate freelancer"}
+        
+        if post['status'] != 'completed':
+            return {"status": "error", "message": "Project must be completed before rating"}
+        
+        if not post['contractor']:
+            return {"status": "error", "message": "No contractor assigned to this project"}
+
+        # 4. 取得被評分者(接案人) ID
+        await cur.execute("SELECT id FROM users WHERE username = %s", (post['contractor'],))
+        freelancer = await cur.fetchone()
+        if not freelancer:
+            return {"status": "error", "message": "Freelancer user not found"}
+
+        # 5. 檢查是否重複評分
+        await cur.execute(
+            "SELECT 1 FROM freelancer_ratings WHERE project_id = %s AND rated_by_id = %s",
+            (project_id, rater['id'])
+        )
+        if await cur.fetchone():
+            return {"status": "error", "message": "You have already rated this freelancer for this project"}
+
+        # 6. 寫入評價
+        sql = """
+            INSERT INTO freelancer_ratings 
+            (project_id, freelancer_id, rated_by_id, quality_rating, efficiency_rating, attitude_rating, comment, created_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
+        """
+        await cur.execute(sql, (
+            project_id, 
+            freelancer['id'], 
+            rater['id'],
+            rating_data['quality_rating'],
+            rating_data['efficiency_rating'],
+            rating_data['attitude_rating'],
+            rating_data['comment']
+        ))
+        return {"status": "success"}
+
+async def rate_client(conn, project_id, rater_account, rating_data):
+    """
+    處理接案人評價委託人
+    """
+    async with conn.cursor() as cur:
+        # 1. 取得評分者(接案人)資訊
+        await cur.execute("SELECT id, username FROM users WHERE account = %s", (rater_account,))
+        rater = await cur.fetchone()
+        if not rater:
+            return {"status": "error", "message": "User not found"}
+
+        # 2. 取得專案資訊
+        await cur.execute("SELECT * FROM posts WHERE id = %s", (project_id,))
+        post = await cur.fetchone()
+        if not post:
+            return {"status": "error", "message": "Project not found"}
+
+        # 3. 驗證權限與狀態
+        # 注意：posts table 儲存的是 username (contractor)
+        if post['contractor'] != rater['username']:
+            return {"status": "error", "message": "Only the assigned contractor can rate client"}
+        
+        if post['status'] != 'completed':
+            return {"status": "error", "message": "Project must be completed before rating"}
+
+        # 4. 取得被評分者(委託人) ID
+        await cur.execute("SELECT id FROM users WHERE username = %s", (post['client'],))
+        client = await cur.fetchone()
+        if not client:
+            return {"status": "error", "message": "Client user not found"}
+
+        # 5. 檢查是否重複評分
+        await cur.execute(
+            "SELECT 1 FROM client_ratings WHERE project_id = %s AND rated_by_id = %s",
+            (project_id, rater['id'])
+        )
+        if await cur.fetchone():
+            return {"status": "error", "message": "You have already rated this client for this project"}
+
+        # 6. 寫入評價
+        sql = """
+            INSERT INTO client_ratings 
+            (project_id, client_id, rated_by_id, requirement_clarity_rating, acceptance_difficulty_rating, attitude_rating, comment, created_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
+        """
+        await cur.execute(sql, (
+            project_id, 
+            client['id'], 
+            rater['id'],
+            rating_data['requirement_clarity_rating'],
+            rating_data['acceptance_difficulty_rating'],
+            rating_data['attitude_rating'],
+            rating_data['comment']
+        ))
+        return {"status": "success"}
+
+async def get_freelancer_rating(conn, username):
+    async with conn.cursor() as cur:
+        # 取得使用者 ID
+        await cur.execute("SELECT id FROM users WHERE username = %s", (username,))
+        user = await cur.fetchone()
+        if not user:
+            return None
+            
+        user_id = user['id']
+
+        # 取得統計資料
+        sql_stats = """
+            SELECT 
+                COUNT(*) as total,
+                COALESCE(AVG(quality_rating), 0) as avg_quality,
+                COALESCE(AVG(efficiency_rating), 0) as avg_efficiency,
+                COALESCE(AVG(attitude_rating), 0) as avg_attitude
+            FROM freelancer_ratings 
+            WHERE freelancer_id = %s
+        """
+        await cur.execute(sql_stats, (user_id,))
+        stats = await cur.fetchone()
+
+        # 取得評論列表
+        sql_comments = """
+            SELECT comment, created_at 
+            FROM freelancer_ratings 
+            WHERE freelancer_id = %s AND comment IS NOT NULL AND comment != ''
+            ORDER BY created_at DESC
+        """
+        await cur.execute(sql_comments, (user_id,))
+        comments = await cur.fetchall()
+
+        # 計算總平均
+        avg_overall = 0
+        if stats['total'] > 0:
+            avg_overall = (stats['avg_quality'] + stats['avg_efficiency'] + stats['avg_attitude']) / 3
+
+        return {
+            "username": username,
+            "total_ratings": stats['total'],
+            "average_quality": round(float(stats['avg_quality']), 1),
+            "average_efficiency": round(float(stats['avg_efficiency']), 1),
+            "average_attitude": round(float(stats['avg_attitude']), 1),
+            "average_overall": round(float(avg_overall), 1),
+            "comments": comments
+        }
+
+async def get_client_rating(conn, username):
+    async with conn.cursor() as cur:
+        # 取得使用者 ID
+        await cur.execute("SELECT id FROM users WHERE username = %s", (username,))
+        user = await cur.fetchone()
+        if not user:
+            return None
+            
+        user_id = user['id']
+
+        # 取得統計資料
+        sql_stats = """
+            SELECT 
+                COUNT(*) as total,
+                COALESCE(AVG(requirement_clarity_rating), 0) as avg_clarity,
+                COALESCE(AVG(acceptance_difficulty_rating), 0) as avg_difficulty,
+                COALESCE(AVG(attitude_rating), 0) as avg_attitude
+            FROM client_ratings 
+            WHERE client_id = %s
+        """
+        await cur.execute(sql_stats, (user_id,))
+        stats = await cur.fetchone()
+
+        # 取得評論列表
+        sql_comments = """
+            SELECT comment, created_at 
+            FROM client_ratings 
+            WHERE client_id = %s AND comment IS NOT NULL AND comment != ''
+            ORDER BY created_at DESC
+        """
+        await cur.execute(sql_comments, (user_id,))
+        comments = await cur.fetchall()
+
+        # 計算總平均
+        avg_overall = 0
+        if stats['total'] > 0:
+            avg_overall = (stats['avg_clarity'] + stats['avg_difficulty'] + stats['avg_attitude']) / 3
+
+        return {
+            "username": username,
+            "total_ratings": stats['total'],
+            "average_requirement_clarity": round(float(stats['avg_clarity']), 1),
+            "average_acceptance_difficulty": round(float(stats['avg_difficulty']), 1),
+            "average_attitude": round(float(stats['avg_attitude']), 1),
+            "average_overall": round(float(avg_overall), 1),
+            "comments": comments
+        }
+
+async def check_freelancer_rated(conn, project_id, rater_account):
+    """檢查委託人是否已評價該專案"""
+    async with conn.cursor() as cur:
+        await cur.execute("SELECT id FROM users WHERE account = %s", (rater_account,))
+        user = await cur.fetchone()
+        if not user:
+            return False
+            
+        sql = "SELECT 1 FROM freelancer_ratings WHERE project_id = %s AND rated_by_id = %s"
+        await cur.execute(sql, (project_id, user['id']))
+        return await cur.fetchone() is not None
+
+async def check_client_rated(conn, project_id, rater_account):
+    """檢查接案人是否已評價該專案"""
+    async with conn.cursor() as cur:
+        await cur.execute("SELECT id FROM users WHERE account = %s", (rater_account,))
+        user = await cur.fetchone()
+        if not user:
+            return False
+            
+        sql = "SELECT 1 FROM client_ratings WHERE project_id = %s AND rated_by_id = %s"
+        await cur.execute(sql, (project_id, user['id']))
+        return await cur.fetchone() is not None
