@@ -208,6 +208,76 @@
         <div class="info-row">
             {{ postdetail.content }}
         </div>
+
+        <!-- 專案問題追蹤區塊 -->
+        <div class="section-title">專案問題追蹤 (Issues)</div>
+
+        {% if issues %}
+        <ul class="proposals-list">
+            {% for issue in issues %}
+            <li class="proposal-item">
+                <div class="proposal-header">
+                    <span class="contractor-name">{{ issue.user }}</span>
+                    <span class="status-badge status-{{ issue.status }}">
+                        {% if issue.status == 'open' %}開放中{% elif issue.status == 'closed' %}已解決{% endif %}
+                    </span>
+                </div>
+                <div class="proposal-message">
+                    <strong>{{ issue.title }}</strong><br>
+                    {{ issue.description }}
+                </div>
+                <div style="margin-top:10px; font-size:12px; color:#999;">
+                    建立時間：{{ issue.created_at }}
+                </div>
+                {% if user.role == 'client' or user.username == issue.user %}
+                <form method="POST" action="/closeIssue/{{ issue.id }}" style="display:inline;">
+                    <button type="submit" class="btn btn-danger"
+                            onclick="return confirm('確定要關閉這個 Issue 嗎？')">
+                        關閉 Issue
+                    </button>
+                </form>
+                {% endif %}
+
+                <!-- 留言區塊 -->
+                <div style="margin-top:15px; padding:10px; border:1px solid #ddd; background:#fafafa;">
+                    <strong>留言討論</strong>
+                    {% for comment in issue.comments %}
+                    <div class="info-row" style="background-color:#f0f0f0; margin-top:5px; padding:5px;">
+                        <strong>{{ comment.user }}</strong>：{{ comment.content }}
+                        <div style="font-size:12px; color:#999;">{{ comment.created_at }}</div>
+                    </div>
+                    {% endfor %}
+
+                    {% if user %}
+                    <form method="POST" action="/submitComment/{{ issue.id }}" style="margin-top:10px;">
+                        <textarea name="content" placeholder="留言..." required style="width:100%; margin-bottom:5px;"></textarea>
+                        <button type="submit" class="btn btn-primary">送出留言</button>
+                    </form>
+                    {% endif %}
+                </div>
+                <!-- 留言區塊結束 -->
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="info-row" style="color:#999;">
+            目前沒有任何 Issue
+        </div>
+        {% endif %}
+
+        <!-- 新增 Issue 表單（僅委託人可見，且必須已提交結案檔案） -->
+        {% if user and user.role == 'client' and user.username == postdetail.client and postdetail.status == 'submitted' %}
+        <div class="action-buttons">
+            <form method="POST" action="/submitIssue/{{ postdetail.id }}">
+                <input type="text" name="title" placeholder="Issue 標題" required 
+                       style="width:100%; margin-bottom:10px;">
+                <textarea name="description" placeholder="描述問題..." required 
+                          style="width:100%; margin-bottom:10px;"></textarea>
+                <button type="submit" class="btn btn-warning">新增 Issue</button>
+            </form>
+        </div>
+        {% endif %}
+
         
         {% if postdetail.filename %}
         <div class="section-title">提交的檔案</div>

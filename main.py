@@ -123,12 +123,33 @@ async def readPost(request: Request, id: int, conn=Depends(getDB)):
     postDetail = await posts.getPostFromID(conn, id)
     proposals = await posts.getProposals(conn)
     proposalfiles = await posts.getproposalfiles(conn, id)
+
+    # 先取出所有 issue
+    issues_raw = await posts.getIssues(conn, id)
+    issues = []
+    for issue in issues_raw:
+        # 取出該 issue 的留言
+        comments = await posts.getComments(conn, issue["id"])
+        issue["comments"] = comments
+        issues.append(issue)
+
     user = {
         "username": request.session.get("user"),
         "account": request.session.get("account"),
         "role": request.session.get("role")
     }
-    return templates.TemplateResponse("postDetail.html", {"request": request, "user": user, "postdetail": postDetail, "proposals": proposals, "proposalfiles": proposalfiles})
+
+    return templates.TemplateResponse(
+        "postDetail.html",
+        {
+            "request": request,
+            "user": user,
+            "postdetail": postDetail,
+            "proposals": proposals,
+            "proposalfiles": proposalfiles,
+            "issues": issues
+        }
+    )
 
 @app.get("/delete/{id}")
 async def delPost(request: Request, id: int, conn=Depends(getDB)):
@@ -310,6 +331,44 @@ async def myProposals(request: Request, conn=Depends(getDB)):
         "user": user, 
         "historyProjects": historyProjects
     })
+# 提交issue
+@app.post("/submitIssue/{post_id}")
+async def submitIssue(
+    request: Request,
+    post_id: int,
+    title: str = Form(...),
+    description: str = Form(...),
+    conn = Depends(getDB)
+):
+    user = request.session.get("user")
+    await posts.addIssue(conn, post_id, title, description, user)
+    return RedirectResponse(url=f"/postDetail/{post_id}", status_code=302)
+# 關閉issue
+@app.post("/closeIssue/{issue_id}")
+async def closeIssue(issue_id: int, conn=Depends(getDB)):
+    await posts.closeIssue(conn, issue_id)
+    # 找出該 issue 的 post_id 以便導回原頁
+    async with conn.cursor() as cur:
+        await cur.execute("SELECT post_id FROM issues WHERE id = %s", (issue_id,))
+        row = await cur.fetchone()
+        post_id = row["post_id"]
+    return RedirectResponse(url=f"/postDetail/{post_id}", status_code=302)
+
+@app.post("/submitComment/{issue_id}")
+async def submitComment(
+    request: Request,
+    issue_id: int,
+    content: str = Form(...),
+    conn = Depends(getDB)
+):
+    user = request.session.get("user")
+    await posts.addComment(conn, issue_id, user, content)
+    async with conn.cursor() as cur:
+        await cur.execute("SELECT post_id FROM issues WHERE id = %s", (issue_id,))
+        row = await cur.fetchone()
+        post_id = row["post_id"]
+    return RedirectResponse(url=f"/postDetail/{post_id}", status_code=302)
+
 
 
 app.mount("/", StaticFiles(directory="www"))

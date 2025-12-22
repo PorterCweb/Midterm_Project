@@ -135,4 +135,48 @@ async def getproposalfiles(conn, id):
 		await cur.execute(sql, (id,))
 		rows = await cur.fetchall()
 		return rows
+# ===== Issue Tracker 功能 =====
+
+# 新增 Issue
+async def addIssue(conn, post_id, title, description, user):
+    async with conn.cursor() as cur:
+        sql = """
+            INSERT INTO issues (post_id, title, description, status, created_at, "user")
+            VALUES (%s, %s, %s, %s, NOW(), %s)
+        """
+        await cur.execute(sql, (post_id, title, description, 'open', user))
+        return True
+
+# 取得某專案的所有 Issue
+async def getIssues(conn, post_id):
+    async with conn.cursor() as cur:
+        sql = "SELECT * FROM issues WHERE post_id = %s ORDER BY created_at DESC"
+        await cur.execute(sql, (post_id,))
+        rows = await cur.fetchall()
+        return rows
+
+# 關閉 Issue
+async def closeIssue(conn, issue_id):
+    async with conn.cursor() as cur:
+        sql = "UPDATE issues SET status = %s WHERE id = %s"
+        await cur.execute(sql, ('closed', issue_id))
+        return True
+
+# 新增留言
+async def addComment(conn, issue_id, user, content):
+    async with conn.cursor() as cur:
+        sql = """
+            INSERT INTO comments (issue_id, "user", content, created_at)
+            VALUES (%s, %s, %s, NOW())
+        """
+        await cur.execute(sql, (issue_id, user, content))
+        return True
+
+# 取得留言
+async def getComments(conn, issue_id):
+    async with conn.cursor() as cur:
+        sql = 'SELECT * FROM comments WHERE issue_id = %s ORDER BY created_at ASC'
+        await cur.execute(sql, (issue_id,))
+        rows = await cur.fetchall()
+        return rows
 
