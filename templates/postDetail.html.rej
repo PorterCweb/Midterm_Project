@@ -1,0 +1,9 @@
+diff a/templates/postDetail.html b/templates/postDetail.html	(rejected hunks)
+@@ -367,7 +367,6 @@
+                 {% endfor %}
+                 
+                 {% if ns.has_proposed %}
+-                <!-- 已經提出報價的提示 -->
+                 <div class="action-buttons">
+                     <div class="info-row" style="background-color: #e3f2fd; color: #1976d2; border-left: 4px solid #2196F3;">
+                         ✓ 您已提出承包意願，請等待委託人回應
